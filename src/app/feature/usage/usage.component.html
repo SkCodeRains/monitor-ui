@@ -297,6 +297,10 @@
         </button>
       </div>
 
+      <button class="btn-tool" (click)="monitorService.syncLiveUsageViaPush()" [disabled]="monitorService.isSendingCommand()" title="Wake phone via Firebase Push to upload latest usage immediately">
+        <span>⚡ Fetch Live (FCM)</span>
+      </button>
+
       <button class="btn-refresh" (click)="monitorService.loadTimelineSessions()" [disabled]="monitorService.isTimelineLoading()">
         <svg [class.spinning]="monitorService.isTimelineLoading()" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <polyline points="23 4 23 10 17 10"></polyline>

@@ -674,6 +674,172 @@
     }
   }
 
+  .remote-song-drawer {
+    .btn-song-play,
+    .btn-song-stop {
+      border: none;
+      border-radius: 8px;
+      padding: 0.4rem 0.85rem;
+      font-size: 0.78rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: opacity 0.2s ease;
+
+      &:disabled {
+        opacity: 0.55;
+        cursor: not-allowed;
+      }
+    }
+
+    .btn-song-play {
+      background: linear-gradient(135deg, #ec4899, #8b5cf6);
+      color: #fff;
+    }
+
+    .btn-song-stop {
+      background: rgba(239, 68, 68, 0.2);
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      color: #fca5a5;
+    }
+
+    .remote-song-form {
+      display: flex;
+      flex-direction: column;
+      gap: 0.7rem;
+      padding-top: 0.4rem;
+    }
+
+    .song-field {
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+
+      label {
+        font-size: 0.72rem;
+        color: #94a3b8;
+        font-weight: 600;
+      }
+
+      .song-input {
+        background: rgba(15, 23, 42, 0.75);
+        border: 1px solid rgba(148, 163, 184, 0.25);
+        border-radius: 8px;
+        color: #f8fafc;
+        padding: 0.45rem 0.7rem;
+        font-size: 0.8rem;
+        outline: none;
+
+        &:focus {
+          border-color: #818cf8;
+        }
+      }
+    }
+
+    .song-options-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 1rem;
+      font-size: 0.76rem;
+      color: #cbd5e1;
+
+      .vol-label,
+      .chk-label {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.45rem;
+        cursor: pointer;
+      }
+    }
+  }
+
+  .doodle-drawer {
+    .doodle-pages-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+      margin-bottom: 0.6rem;
+
+      .page-chip {
+        background: rgba(30, 41, 59, 0.8);
+        border: 1px solid rgba(148, 163, 184, 0.25);
+        color: #cbd5e1;
+        border-radius: 7px;
+        padding: 0.25rem 0.65rem;
+        font-size: 0.72rem;
+        font-weight: 700;
+        cursor: pointer;
+
+        &.active {
+          background: rgba(236, 72, 153, 0.25);
+          border-color: #ec4899;
+          color: #fff;
+        }
+
+        &.add-page {
+          background: rgba(16, 185, 129, 0.16);
+          border-color: rgba(16, 185, 129, 0.45);
+          color: #6ee7b7;
+        }
+      }
+    }
+
+    .doodle-canvas-wrap {
+      background: #060913;
+      border: 1px solid rgba(99, 102, 241, 0.35);
+      border-radius: 12px;
+      overflow: hidden;
+      margin-bottom: 0.65rem;
+
+      .doodle-canvas {
+        display: block;
+        width: 100%;
+        max-width: 520px;
+        height: 260px;
+        touch-action: none;
+        cursor: crosshair;
+      }
+    }
+
+    .doodle-toolbar-bottom {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.75rem;
+
+      .doodle-colors {
+        display: flex;
+        align-items: center;
+        gap: 0.45rem;
+
+        .color-dot {
+          width: 20px;
+          height: 20px;
+          border-radius: 50%;
+          border: 1.5px solid rgba(255, 255, 255, 0.25);
+          cursor: pointer;
+
+          &.selected {
+            border: 2.5px solid #fff;
+            transform: scale(1.15);
+          }
+        }
+      }
+
+      .doodle-note-input {
+        flex: 1;
+        min-width: 180px;
+        background: rgba(15, 23, 42, 0.75);
+        border: 1px solid rgba(148, 163, 184, 0.25);
+        border-radius: 8px;
+        color: #f8fafc;
+        padding: 0.4rem 0.65rem;
+        font-size: 0.8rem;
+        outline: none;
+      }
+    }
+  }
+
   .empty-usage-state {
     padding: 1.5rem;
     text-align: center;

@@ -99,15 +99,22 @@ export class NotificationParserService {
     const text = this.extractText(item, rawData);
 
     // 1. Call check takes precedence when explicit
+    const isWhatsAppChatTextOnly =
+      (pkg.includes('whatsapp') || source.includes('whatsapp')) &&
+      item.isCall !== true &&
+      rawData['isCall'] !== true &&
+      !/voice\/video call|incoming voice call|incoming video call|ongoing voice call|ongoing video call|missed voice call|missed video call/i.test(text);
+
     if (
-      isCall === true ||
-      eventType === 'CALL' ||
-      eventType === 'CALL_LOG' ||
-      pkg.includes('server.telecom') ||
-      pkg.includes('telecom') ||
-      pkg.includes('dialer') ||
-      (source.toUpperCase() === 'TELEPHONY' && (rawData['durationSeconds'] !== undefined || rawData['callType'])) ||
-      (text && (text.includes('Missed Call') || text.includes('Phone Call') || text.includes('Voice/Video Call')))
+      !isWhatsAppChatTextOnly &&
+      (isCall === true ||
+        eventType === 'CALL' ||
+        eventType === 'CALL_LOG' ||
+        pkg.includes('server.telecom') ||
+        pkg.includes('telecom') ||
+        pkg.includes('dialer') ||
+        (source.toUpperCase() === 'TELEPHONY' && (rawData['durationSeconds'] !== undefined || rawData['callType'])) ||
+        (text && (text.includes('Missed Call') || text.includes('Phone Call') || text.includes('Voice/Video Call'))))
     ) {
       return 'CALL';
     }
@@ -382,15 +389,18 @@ export class NotificationParserService {
     );
 
     if (text) {
-      if (/\[?Outgoing Call\]?/i.test(text) || rawData['callType'] === 'OUTGOING') {
-        direction = 'OUTGOING';
-      } else if (/\[?Missed Call\]?/i.test(text) || rawData['callType'] === 'MISSED') {
+      if (/\[?Rejected Call/i.test(text) || rawData['callType'] === 'REJECTED') {
+        direction = 'MISSED';
+        callStatusText = 'Rejected';
+      } else if (/\[?Missed Call/i.test(text) || /Missed\s*\/\s*Unanswered/i.test(text) || rawData['callType'] === 'MISSED') {
         direction = 'MISSED';
         const missedMatch = text.match(/(\d+)\s+missed\s+calls?/i);
         if (missedMatch) {
           missedCount = parseInt(missedMatch[1], 10);
         }
-      } else if (/\[?Incoming Call\]?/i.test(text) || /Phone Call/i.test(text) || rawData['callType'] === 'INCOMING') {
+      } else if (/\[?Outgoing Call/i.test(text) || rawData['callType'] === 'OUTGOING') {
+        direction = 'OUTGOING';
+      } else if (/\[?Incoming Call/i.test(text) || /Phone Call/i.test(text) || rawData['callType'] === 'INCOMING') {
         direction = 'INCOMING';
       }
 
@@ -400,6 +410,8 @@ export class NotificationParserService {
         callStatusText = 'Ringing';
       } else if (text.includes('Busy')) {
         callStatusText = 'Busy';
+      } else if (!callStatusText && /Unanswered|Cancelled|Not Picked/i.test(text)) {
+        callStatusText = 'Unanswered';
       }
 
       // Extract Number from text: Number: +91...
@@ -414,8 +426,8 @@ export class NotificationParserService {
         callerName = callerMatch[1].trim();
       }
 
-      // Extract Duration: 30s
-      const durMatch = text.match(/Duration:\s*([^•\n]+)/i);
+      // Extract Duration from either "Talked for ..." (CallLogObserver) or "Duration: ..."
+      const durMatch = text.match(/(?:Talked for|Duration:)\s*([^•\n]+)/i);
       if (durMatch) {
         duration = durMatch[1].trim();
       }

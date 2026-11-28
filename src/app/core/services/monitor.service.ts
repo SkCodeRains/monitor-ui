@@ -70,6 +70,8 @@ export class MonitorService {
   readonly timelineData = signal<DeviceTimelineData | null>(null);
   readonly isTimelineLoading = signal<boolean>(false);
   readonly selectedTimelineDate = signal<string>(MonitorService.getTodayDateString());
+  readonly isSendingCommand = signal<boolean>(false);
+  private hasAutoSelectedDevice = false;
 
   // Server-Side Pagination State Signals
   readonly pageSize = signal<number>(100);
@@ -152,6 +154,7 @@ export class MonitorService {
    * Select a specific device tab (e.g. 'OTHER', 'moto_g37', 'iqoo', 'motorola_motog37power')
    */
   setDevice(deviceId: string): void {
+    this.hasAutoSelectedDevice = true;
     if (this.selectedDevice() !== deviceId) {
       this.selectedDevice.set(deviceId);
       this.selectedIds.set(new Set<string>());
@@ -180,8 +183,9 @@ export class MonitorService {
       if (response && response.success && Array.isArray(response.devices)) {
         this.devices.set(response.devices);
 
-        // Smart device selection: Auto-switch away from 'OTHER' to an active real phone
-        if (this.selectedDevice() === 'OTHER') {
+        // Smart device selection: Only auto-switch away from 'OTHER' once on initial startup
+        if (!this.hasAutoSelectedDevice && this.selectedDevice() === 'OTHER') {
+          this.hasAutoSelectedDevice = true;
           const realDevices = response.devices.filter(d => d.id !== 'OTHER' && d.deviceId !== 'OTHER');
           if (realDevices.length > 0) {
             // Find phone with dataUsage or highest count
@@ -200,6 +204,7 @@ export class MonitorService {
             }
           }
         }
+        this.hasAutoSelectedDevice = true;
 
         // Ensure usage history is loaded for the currently selected device
         this.loadUsageHistory(this.selectedDevice());
@@ -793,7 +798,7 @@ export class MonitorService {
     this.isTimelineLoading.set(true);
     try {
       let device = this.selectedDevice();
-      if (!device || device === 'OTHER') {
+      if (!device) {
         const real = this.devices().find(d => d.id !== 'OTHER' && d.deviceId !== 'OTHER');
         if (real) {
           device = real.id || real.deviceId;
@@ -820,6 +825,133 @@ export class MonitorService {
       }
     } finally {
       this.isTimelineLoading.set(false);
+    }
+  }
+
+  /**
+   * Sends an instant high-priority FCM push command to the currently selected phone.
+   */
+  async sendDeviceCommand(
+    action: 'PLAY_SONG' | 'STOP_SONG' | 'SYNC_USAGE' | 'SYNC_EXCLUSIONS' | 'PING',
+    options?: {
+      songUrl?: string;
+      songTitle?: string;
+      volumePercent?: number;
+      loop?: boolean;
+      respectCall?: boolean;
+    }
+  ): Promise<boolean> {
+    let device = this.selectedDevice();
+    if (!device || device === 'OTHER') {
+      const real = this.devices().find(d => d.id !== 'OTHER' && d.deviceId !== 'OTHER');
+      if (real) {
+        device = real.id || real.deviceId;
+      }
+    }
+    if (!device || device === 'OTHER') {
+      this.toast.error('Select Phone', 'Please pick a real phone tab (not Legacy OTHER) to send a push command.');
+      return false;
+    }
+
+    this.isSendingCommand.set(true);
+    try {
+      const context = new HttpContext().set(SKIP_LOADER, true);
+      const res = await firstValueFrom(
+        this.http.post<{ success: boolean; message?: string; error?: string }>(
+          `${this.apiUrl}/devices/${device}/command`,
+          { action, ...(options || {}) },
+          { context }
+        )
+      );
+
+      if (res && res.success) {
+        if (action === 'PLAY_SONG') {
+          this.toast.success('Song Triggered 🎵', `Playing "${options?.songTitle || 'Wedding Memory'}" on ${device}`);
+        } else if (action === 'STOP_SONG') {
+          this.toast.info('Stopped ⏹️', `Sent stop command to ${device}`);
+        } else if (action === 'SYNC_USAGE') {
+          this.toast.success('Live Sync Sent ⚡', `Fetching fresh screen time & usage from ${device}...`);
+        } else {
+          this.toast.success('Command Sent', res.message || `${action} sent to ${device}`);
+        }
+        return true;
+      }
+      this.toast.error('Push Failed', res?.message || res?.error || 'Device did not accept command.');
+      return false;
+    } catch (err: any) {
+      const msg = err?.error?.message || err?.message || 'Could not reach device via FCM.';
+      this.toast.error('Push Failed', msg);
+      return false;
+    } finally {
+      this.isSendingCommand.set(false);
+    }
+  }
+
+  /**
+   * Sends a high-priority FCM wake-up push to upload latest usage & timeline immediately, then reloads UI.
+   */
+  async syncLiveUsageViaPush(): Promise<void> {
+    const sent = await this.sendDeviceCommand('SYNC_USAGE');
+    if (sent) {
+      setTimeout(() => {
+        this.loadDevices();
+        this.loadUsageHistory(this.selectedDevice());
+        this.loadTimelineSessions(true);
+      }, 2500);
+    }
+  }
+
+  /**
+   * Sends a multi-page drawing / love note to pop up on the selected phone's screen via FCM.
+   */
+  async sendDoodleToDevice(
+    pages: { pageIndex: number; strokes: { color: string; width: number; points: { x: number; y: number }[] }[] }[],
+    note = '',
+    senderName = 'Website'
+  ): Promise<boolean> {
+    let device = this.selectedDevice();
+    if (!device || device === 'OTHER') {
+      const real = this.devices().find(d => d.id !== 'OTHER' && d.deviceId !== 'OTHER');
+      if (real) {
+        device = real.id || real.deviceId;
+      }
+    }
+    if (!device || device === 'OTHER') {
+      this.toast.error('Select Phone', 'Please select Motorola or Vivo to send a drawing.');
+      return false;
+    }
+
+    this.isSendingCommand.set(true);
+    try {
+      const context = new HttpContext().set(SKIP_LOADER, true);
+      const res = await firstValueFrom(
+        this.http.post<{ success: boolean; pushed?: boolean; message?: string }>(
+          `${this.apiUrl}/devices/${device}/doodle`,
+          {
+            senderDeviceId: 'website',
+            senderName,
+            note,
+            pages
+          },
+          { context }
+        )
+      );
+
+      if (res && res.success) {
+        if (res.pushed) {
+          this.toast.success('Doodle Sent 💌', `Popped up on ${device}'s screen!`);
+        } else {
+          this.toast.info('Doodle Saved', res.message || 'Saved (waiting for phone FCM check-in).');
+        }
+        return true;
+      }
+      this.toast.error('Send Failed', res?.message || 'Could not send doodle.');
+      return false;
+    } catch (err: any) {
+      this.toast.error('Send Failed', err?.error?.message || err?.message || 'Network error.');
+      return false;
+    } finally {
+      this.isSendingCommand.set(false);
     }
   }
 }

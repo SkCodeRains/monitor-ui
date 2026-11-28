@@ -1,5 +1,6 @@
-import { Component, inject, computed } from '@angular/core';
+import { Component, inject, computed, ViewChild, ElementRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
 import { MonitorService } from '@core/services/monitor.service';
 import { Device, AppUsageStat, DataUsage } from '@core/models/monitor-item.model';
 
@@ -10,15 +11,41 @@ export interface DateOption {
   hasData: boolean;
 }
 
+interface CanvasStroke {
+  color: string;
+  width: number;
+  points: { x: number; y: number }[];
+}
+
 @Component({
   selector: 'app-device-tabs',
-  imports: [CommonModule],
+  imports: [CommonModule, FormsModule],
   templateUrl: './device-tabs.component.html',
   styleUrl: './device-tabs.component.scss'
 })
 export class DeviceTabsComponent {
+  @ViewChild('doodleCanvas') doodleCanvasRef?: ElementRef<HTMLCanvasElement>;
+
   readonly monitorService = inject(MonitorService);
   showAppUsage = false;
+  showRemoteSongPanel = false;
+  showDoodlePanel = false;
+
+  songUrl = typeof localStorage !== 'undefined' ? (localStorage.getItem('mylove_remote_song_url') || '') : '';
+  songTitle = typeof localStorage !== 'undefined' ? (localStorage.getItem('mylove_remote_song_title') || 'Our Wedding Song 💍') : 'Our Wedding Song 💍';
+  volumePercent = 80;
+  loopSong = false;
+  respectCall = true;
+
+  // Multi-page Draw Over Screen state
+  readonly doodleColors = ['#F43F5E', '#EC4899', '#22D3EE', '#FBBF24', '#34D399', '#F8FAFC'];
+  doodlePages: CanvasStroke[][] = [[]];
+  currentDoodlePage = 0;
+  doodleColor = '#F43F5E';
+  doodleWidth = 7;
+  doodleNote = '';
+  private isDrawing = false;
+  private activeStroke: CanvasStroke | null = null;
 
   readonly selectedHistoryDate = this.monitorService.selectedHistoryDate;
   readonly isHistoryLoading = this.monitorService.isHistoryLoading;
@@ -119,6 +146,150 @@ export class DeviceTabsComponent {
 
   toggleAppUsage(): void {
     this.showAppUsage = !this.showAppUsage;
+  }
+
+  toggleRemoteSongPanel(): void {
+    this.showRemoteSongPanel = !this.showRemoteSongPanel;
+  }
+
+  saveSongPrefs(): void {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem('mylove_remote_song_url', this.songUrl.trim());
+      localStorage.setItem('mylove_remote_song_title', this.songTitle.trim() || 'Our Wedding Song 💍');
+    }
+  }
+
+  triggerPlaySong(): void {
+    this.saveSongPrefs();
+    this.monitorService.sendDeviceCommand('PLAY_SONG', {
+      songUrl: this.songUrl.trim(),
+      songTitle: this.songTitle.trim() || 'Our Wedding Song 💍',
+      volumePercent: this.volumePercent,
+      loop: this.loopSong,
+      respectCall: this.respectCall
+    });
+  }
+
+  triggerStopSong(): void {
+    this.monitorService.sendDeviceCommand('STOP_SONG');
+  }
+
+  triggerLiveSync(): void {
+    this.monitorService.syncLiveUsageViaPush();
+  }
+
+  toggleDoodlePanel(): void {
+    this.showDoodlePanel = !this.showDoodlePanel;
+    if (this.showDoodlePanel) {
+      setTimeout(() => this.redrawDoodleCanvas(), 30);
+    }
+  }
+
+  selectDoodlePage(idx: number): void {
+    this.currentDoodlePage = idx;
+    this.redrawDoodleCanvas();
+  }
+
+  addDoodlePage(): void {
+    if (this.doodlePages.length >= 6) return;
+    this.doodlePages.push([]);
+    this.currentDoodlePage = this.doodlePages.length - 1;
+    this.redrawDoodleCanvas();
+  }
+
+  undoDoodleStroke(): void {
+    const strokes = this.doodlePages[this.currentDoodlePage];
+    if (strokes && strokes.length > 0) {
+      strokes.pop();
+      this.redrawDoodleCanvas();
+    }
+  }
+
+  clearCurrentDoodlePage(): void {
+    this.doodlePages[this.currentDoodlePage] = [];
+    this.activeStroke = null;
+    this.redrawDoodleCanvas();
+  }
+
+  onDoodlePointerDown(ev: PointerEvent): void {
+    const canvas = this.doodleCanvasRef?.nativeElement;
+    if (!canvas) return;
+    canvas.setPointerCapture(ev.pointerId);
+    const rect = canvas.getBoundingClientRect();
+    const pt = {
+      x: Math.max(0, Math.min(1, (ev.clientX - rect.left) / Math.max(1, rect.width))),
+      y: Math.max(0, Math.min(1, (ev.clientY - rect.top) / Math.max(1, rect.height)))
+    };
+    this.isDrawing = true;
+    this.activeStroke = { color: this.doodleColor, width: this.doodleWidth, points: [pt] };
+    this.redrawDoodleCanvas();
+  }
+
+  onDoodlePointerMove(ev: PointerEvent): void {
+    if (!this.isDrawing || !this.activeStroke) return;
+    const canvas = this.doodleCanvasRef?.nativeElement;
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    const pt = {
+      x: Math.max(0, Math.min(1, (ev.clientX - rect.left) / Math.max(1, rect.width))),
+      y: Math.max(0, Math.min(1, (ev.clientY - rect.top) / Math.max(1, rect.height)))
+    };
+    this.activeStroke.points.push(pt);
+    this.redrawDoodleCanvas();
+  }
+
+  onDoodlePointerUp(): void {
+    if (!this.isDrawing) return;
+    this.isDrawing = false;
+    if (this.activeStroke && this.activeStroke.points.length > 0) {
+      this.doodlePages[this.currentDoodlePage].push(this.activeStroke);
+    }
+    this.activeStroke = null;
+    this.redrawDoodleCanvas();
+  }
+
+  redrawDoodleCanvas(): void {
+    const canvas = this.doodleCanvasRef?.nativeElement;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+
+    const strokes = [...(this.doodlePages[this.currentDoodlePage] || [])];
+    if (this.activeStroke) strokes.push(this.activeStroke);
+
+    for (const s of strokes) {
+      if (!s.points.length) continue;
+      ctx.strokeStyle = s.color;
+      ctx.fillStyle = s.color;
+      ctx.lineWidth = s.width;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+
+      if (s.points.length === 1) {
+        ctx.beginPath();
+        ctx.arc(s.points[0].x * w, s.points[0].y * h, s.width / 2, 0, Math.PI * 2);
+        ctx.fill();
+        continue;
+      }
+
+      ctx.beginPath();
+      ctx.moveTo(s.points[0].x * w, s.points[0].y * h);
+      for (let i = 1; i < s.points.length; i++) {
+        ctx.lineTo(s.points[i].x * w, s.points[i].y * h);
+      }
+      ctx.stroke();
+    }
+  }
+
+  async sendDoodleToPhone(): Promise<void> {
+    const payloadPages = this.doodlePages
+      .map((strokes, idx) => ({ pageIndex: idx, strokes }))
+      .filter(p => p.strokes.length > 0);
+    await this.monitorService.sendDoodleToDevice(payloadPages, this.doodleNote.trim(), 'Website');
   }
 
   formatBytes(bytes: number | undefined): string {

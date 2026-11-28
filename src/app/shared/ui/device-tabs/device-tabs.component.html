@@ -171,6 +171,42 @@
             }
           </button>
 
+          <!-- Instant Live Usage Push Button -->
+          <button
+            type="button"
+            class="screen-time-toggle-btn"
+            (click)="triggerLiveSync()"
+            [disabled]="monitorService.isSendingCommand()"
+            title="Wake phone via Firebase Push (FCM) to upload fresh screen time & usage now"
+          >
+            <span>⚡ Sync Now</span>
+          </button>
+
+          <!-- Remote Wedding Song / Music Push Toggle -->
+          <button
+            type="button"
+            class="screen-time-toggle-btn"
+            [class.active]="showRemoteSongPanel"
+            (click)="toggleRemoteSongPanel()"
+            title="Play or stop your wedding song remotely on this phone via Firebase Push"
+          >
+            <span>🎵 Song</span>
+            @if (currentDevice.hasFcmToken) {
+              <span class="sync-dot" style="background:#10b981;" title="FCM Push Ready"></span>
+            }
+          </button>
+
+          <!-- Draw Over Phone Screen Toggle -->
+          <button
+            type="button"
+            class="screen-time-toggle-btn"
+            [class.active]="showDoodlePanel"
+            (click)="toggleDoodlePanel()"
+            title="Draw a floating love note / doodle to pop over this phone's screen"
+          >
+            <span>🎨 Draw</span>
+          </button>
+
           <!-- Sync Time Indicator -->
           <span class="data-sync-time" title="Periodic sync every 1 hour">
             <span class="sync-dot"></span>
@@ -182,6 +218,154 @@
           </span>
         </div>
       </div>
+
+      <!-- Expandable Remote Draw Over Screen Panel -->
+      @if (showDoodlePanel) {
+        <div class="app-usage-dropdown animate-fade-in remote-song-drawer doodle-drawer">
+          <div class="usage-header">
+            <div class="usage-title-group">
+              <span class="usage-icon">🎨</span>
+              <h4>
+                Draw Over Phone Screen
+                <span class="usage-date-sub">({{ currentDevice.name }} • Page {{ currentDoodlePage + 1 }}/{{ doodlePages.length }})</span>
+              </h4>
+            </div>
+            <div class="usage-header-meta">
+              <button type="button" class="btn-song-stop" (click)="undoDoodleStroke()">↩ Undo</button>
+              <button type="button" class="btn-song-stop" (click)="clearCurrentDoodlePage()">🧹 Clear</button>
+              <button
+                type="button"
+                class="btn-song-play"
+                (click)="sendDoodleToPhone()"
+                [disabled]="monitorService.isSendingCommand()"
+              >
+                💌 Send to Screen
+              </button>
+            </div>
+          </div>
+
+          <div class="doodle-pages-row">
+            @for (pg of doodlePages; track $index) {
+              <button
+                type="button"
+                class="page-chip"
+                [class.active]="$index === currentDoodlePage"
+                (click)="selectDoodlePage($index)"
+              >
+                Page {{ $index + 1 }}
+              </button>
+            }
+            @if (doodlePages.length < 6) {
+              <button type="button" class="page-chip add-page" (click)="addDoodlePage()">+ Next Page</button>
+            }
+          </div>
+
+          <div class="doodle-canvas-wrap">
+            <canvas
+              #doodleCanvas
+              width="520"
+              height="280"
+              class="doodle-canvas"
+              (pointerdown)="onDoodlePointerDown($event)"
+              (pointermove)="onDoodlePointerMove($event)"
+              (pointerup)="onDoodlePointerUp()"
+              (pointercancel)="onDoodlePointerUp()"
+            ></canvas>
+          </div>
+
+          <div class="doodle-toolbar-bottom">
+            <div class="doodle-colors">
+              @for (col of doodleColors; track col) {
+                <button
+                  type="button"
+                  class="color-dot"
+                  [style.background-color]="col"
+                  [class.selected]="doodleColor === col"
+                  (click)="doodleColor = col"
+                ></button>
+              }
+            </div>
+            <input
+              type="text"
+              [(ngModel)]="doodleNote"
+              placeholder="Optional short note under drawing..."
+              class="song-input doodle-note-input"
+            />
+          </div>
+        </div>
+      }
+
+      <!-- Expandable Remote Song & Wedding Celebration Push Panel -->
+      @if (showRemoteSongPanel) {
+        <div class="app-usage-dropdown animate-fade-in remote-song-drawer">
+          <div class="usage-header">
+            <div class="usage-title-group">
+              <span class="usage-icon">💍</span>
+              <h4>
+                Remote Wedding Song Trigger
+                <span class="usage-date-sub">({{ currentDevice.name }} • {{ currentDevice.hasFcmToken ? 'FCM Ready' : 'Waiting for app check-in' }})</span>
+              </h4>
+            </div>
+            <div class="usage-header-meta">
+              <button
+                type="button"
+                class="btn-song-stop"
+                (click)="triggerStopSong()"
+                [disabled]="monitorService.isSendingCommand()"
+              >
+                ⏹ Stop Song
+              </button>
+              <button
+                type="button"
+                class="btn-song-play"
+                (click)="triggerPlaySong()"
+                [disabled]="monitorService.isSendingCommand()"
+              >
+                ▶ Play on Phone
+              </button>
+            </div>
+          </div>
+
+          <div class="remote-song-form">
+            <div class="song-field">
+              <label>Song Title</label>
+              <input
+                type="text"
+                [(ngModel)]="songTitle"
+                placeholder="Our Wedding Song 💍"
+                class="song-input"
+              />
+            </div>
+
+            <div class="song-field song-field-wide">
+              <label>Audio URL (Direct MP3 link or Google Drive Share Link)</label>
+              <input
+                type="url"
+                [(ngModel)]="songUrl"
+                placeholder="https://drive.google.com/file/d/.../view  or direct .mp3 URL"
+                class="song-input"
+              />
+            </div>
+
+            <div class="song-options-row">
+              <label class="vol-label">
+                🔊 Volume: <strong>{{ volumePercent }}%</strong>
+                <input type="range" min="10" max="100" step="5" [(ngModel)]="volumePercent" />
+              </label>
+
+              <label class="chk-label">
+                <input type="checkbox" [(ngModel)]="loopSong" />
+                <span>Repeat / Loop</span>
+              </label>
+
+              <label class="chk-label">
+                <input type="checkbox" [(ngModel)]="respectCall" />
+                <span>Skip if on active phone call</span>
+              </label>
+            </div>
+          </div>
+        </div>
+      }
 
       <!-- Expandable App Screen Time & Usage Breakdown -->
       @if (showAppUsage) {

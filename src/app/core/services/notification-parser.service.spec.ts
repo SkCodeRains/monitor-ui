@@ -91,6 +91,39 @@ describe('NotificationParserService', () => {
       expect(parsed.callDetails?.phoneNumber).toBe('+919823513964');
       expect(parsed.callDetails?.duration).toBe('20s');
     });
+
+    it('should parse "Talked for" call duration from CallLogObserver format', () => {
+      const rawItem: MonitorItem = {
+        id: 'call-2',
+        createdAt: new Date().toISOString(),
+        packageName: 'com.android.server.telecom',
+        title: 'My Dear Husband (+917972914439)',
+        text: '[Outgoing Call (Connected)] Number: +917972914439 • Caller: My Dear Husband • Talked for 46 minutes 25 seconds • Status: Completed',
+        eventType: 'CALL',
+        isCall: true
+      };
+
+      const parsed = service.parseItem(rawItem);
+      expect(parsed.category).toBe('CALL');
+      expect(parsed.callDetails?.direction).toBe('OUTGOING');
+      expect(parsed.callDetails?.duration).toBe('46 minutes 25 seconds');
+    });
+
+    it('should keep WhatsApp chat messages mentioning call as WHATSAPP instead of CALL', () => {
+      const rawItem: MonitorItem = {
+        id: 'wa-call-text',
+        createdAt: new Date().toISOString(),
+        packageName: 'com.whatsapp',
+        source: 'com.whatsapp',
+        title: 'My Dear Husband',
+        text: 'Karo jee call',
+        eventType: 'CALL'
+      };
+
+      const parsed = service.parseItem(rawItem);
+      expect(parsed.category).toBe('WHATSAPP');
+      expect(parsed.isWhatsApp).toBe(true);
+    });
   });
 
   describe('SMS Parsing', () => {

@@ -36,6 +36,8 @@ export interface Device {
   totalCount?: number;
   dataUsage?: DataUsage;
   appUsage?: AppUsageStat[];
+  hasFcmToken?: boolean;
+  fcmUpdatedAt?: string | null;
 }
 
 export interface ParsedSocialLink {
